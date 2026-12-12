@@ -81,6 +81,12 @@ for name in ["index.html", "play.html", "ranks.html", "topics.html", "chigua.htm
         )
         text = text.replace("  setWarn('');", "  setWarn(DATA.notice||'');DATA.notice='';")
         assert '还没更新' in text and 'DATA.notice' in text
+        # Keyboard: arrows seek +-10s (upstream hijacked them for episode switch); Shift+arrows switch episode, space play/pause.
+        text = text.replace(
+            "      if(e.key==='ArrowLeft')step(-1);\n      if(e.key==='ArrowRight')step(1);",
+            "      const v=$('#video');\n      if(e.key==='ArrowLeft'){e.preventDefault();if(e.shiftKey)step(-1);else if(v)v.currentTime=Math.max(0,v.currentTime-10);}\n      if(e.key==='ArrowRight'){e.preventDefault();if(e.shiftKey)step(1);else if(v&&isFinite(v.duration))v.currentTime=Math.min(v.duration,v.currentTime+10);}\n      if(e.key===' '){e.preventDefault();if(v)v.paused?v.play().catch(()=>{}):v.pause();}",
+        )
+        assert 'currentTime+10' in text
     assert AUTHOR not in text, f"author origin still in {name}"
     (pub / name).write_text(text, encoding="utf-8")
 print("built worker.mjs + public/ (author origin removed)")

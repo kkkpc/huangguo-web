@@ -34,6 +34,7 @@
             <div class="hg-seek-thumb" id="hg-thumb"></div>
           </div>
         </div>
+        <select id="ep-select" title="选集" style="flex:none;height:34px;max-width:92px;border:0;border-radius:17px;background:rgba(255,255,255,.16);color:#fff;font-size:12px;padding:0 6px;cursor:pointer"></select>
         <button id="btn-rate" title="倍速" style="width:46px;border-radius:17px;font-size:12px">1x</button>
         <button id="btn-mute" title="静音">🔊</button>
         <button id="btn-fs" title="全屏">⛶</button>
@@ -215,6 +216,7 @@ function playStream(direct, fallback, triedFallback){
 
 function markActive(ep){
   document.querySelectorAll('.episodes button').forEach(b=>b.classList.toggle('active',b.dataset.ep===String(ep)));
+  const epSel=$('#ep-select');if(epSel)epSel.value=String(ep);
   const i=DATA.episodes.findIndex(e=>String(e.ep)===String(ep));
   $('#btn-prev').disabled=i<=0;
   $('#btn-next').disabled=i<0||i>=DATA.episodes.length-1;
@@ -280,6 +282,7 @@ async function init(){
     $('#ep-count').textContent=DATA.episodes.length+' 集';
     $('#episodes').innerHTML=DATA.episodes.map(e=>`<button data-ep="${esc(e.ep)}" class="${String(e.ep)===String(ep)?'active':''}">${esc(e.title||('第'+e.ep+'集'))}</button>`).join('');
     $('#episodes').querySelectorAll('button').forEach(b=>b.onclick=()=>loadEpisode(b.dataset.ep,true));
+    const epSel=$('#ep-select');if(epSel){epSel.innerHTML=DATA.episodes.map(e=>'<option value="'+esc(e.ep)+'"'+(String(e.ep)===String(ep)?' selected':'')+'>'+esc(e.title||('第'+e.ep+'集'))+'</option>').join('');epSel.onchange=()=>loadEpisode(epSel.value,true);}
     $('#btn-prev').onclick=()=>step(-1);
     $('#btn-next').onclick=()=>step(1);
     const btnAuto=$('#btn-auto'); let autoNext=localStorage.getItem('hg-auto')!=='0';

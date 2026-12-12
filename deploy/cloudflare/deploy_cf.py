@@ -99,6 +99,20 @@ def build_bundle() -> str:
                 "      const v=$('#video');\n      if(e.key==='ArrowLeft'){e.preventDefault();if(e.shiftKey)step(-1);else if(v)v.currentTime=Math.max(0,v.currentTime-10);}\n      if(e.key==='ArrowRight'){e.preventDefault();if(e.shiftKey)step(1);else if(v&&isFinite(v.duration))v.currentTime=Math.min(v.duration,v.currentTime+10);}\n      if(e.key===' '){e.preventDefault();if(v)v.paused?v.play().catch(()=>{}):v.pause();}",
             )
             assert 'currentTime+10' in text
+            # Episode selector in player control bar (switch without scrolling / in fullscreen).
+            text = text.replace(
+                '<button id="btn-rate"',
+                '<select id="ep-select" title="选集" style="flex:none;height:34px;max-width:92px;border:0;border-radius:17px;background:rgba(255,255,255,.16);color:#fff;font-size:12px;padding:0 6px;cursor:pointer"></select>\n        <button id="btn-rate"',
+            )
+            text = text.replace(
+                "    $('#episodes').querySelectorAll('button').forEach(b=>b.onclick=()=>loadEpisode(b.dataset.ep,true));",
+                "    $('#episodes').querySelectorAll('button').forEach(b=>b.onclick=()=>loadEpisode(b.dataset.ep,true));\n    const epSel=$('#ep-select');if(epSel){epSel.innerHTML=DATA.episodes.map(e=>'<option value=\"'+esc(e.ep)+'\"'+(String(e.ep)===String(ep)?' selected':'')+'>'+esc(e.title||('第'+e.ep+'集'))+'</option>').join('');epSel.onchange=()=>loadEpisode(epSel.value,true);}",
+            )
+            text = text.replace(
+                "  document.querySelectorAll('.episodes button').forEach(b=>b.classList.toggle('active',b.dataset.ep===String(ep)));",
+                "  document.querySelectorAll('.episodes button').forEach(b=>b.classList.toggle('active',b.dataset.ep===String(ep)));\n  const epSel=$('#ep-select');if(epSel)epSel.value=String(ep);",
+            )
+            assert 'ep-select' in text
         assert AUTHOR_ORIGIN not in text, f"author origin still in {fname}"
         assets[route] = [ctype, text]
     assets["/"] = assets["/index.html"]

@@ -34,6 +34,7 @@
             <div class="hg-seek-thumb" id="hg-thumb"></div>
           </div>
         </div>
+        <button id="btn-rate" title="倍速" style="width:46px;border-radius:17px;font-size:12px">1x</button>
         <button id="btn-mute" title="静音">🔊</button>
         <button id="btn-fs" title="全屏">⛶</button>
       </div>
@@ -74,7 +75,7 @@
 
 <footer>内容来自公开站点，仅作技术演示。请遵守当地法律法规与版权规则。</footer>
 
-<script src="https://huangguo-parser.13681235735.workers.dev/hls.js"></script>
+<script src="/hls.js"></script>
 <script src="app.js?v=20261113b"></script>
 <script>
 const $=s=>document.querySelector(s);
@@ -130,6 +131,11 @@ function bindControls(){
   video.addEventListener('click',()=>{ video.paused?video.play().catch(()=>{}):video.pause(); });
 
   btnMute.onclick=()=>{ video.muted=!video.muted; btnMute.textContent=video.muted?'🔇':'🔊'; };
+  const btnRate=$('#btn-rate'); const RATES=[0.75,1,1.25,1.5,2,3];
+  let rate=Number(localStorage.getItem('hg-rate'))||1; if(!RATES.includes(rate))rate=1;
+  const applyRate=()=>{ video.playbackRate=rate; if(btnRate)btnRate.textContent=rate+'x'; };
+  if(btnRate)btnRate.onclick=()=>{ rate=RATES[(RATES.indexOf(rate)+1)%RATES.length]; localStorage.setItem('hg-rate',String(rate)); applyRate(); };
+  video.addEventListener('loadedmetadata',applyRate); applyRate();
   btnFs.onclick=()=>{
     if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
     else if(box.requestFullscreen)box.requestFullscreen().catch(()=>{});

@@ -63,7 +63,7 @@ const WORKER_DOCS = [
 ];
 const list = document.getElementById("api-list");
 const SRC = "https://huangguoai.io";
-const WK = "https://huangguo-parser.13681235735.workers.dev";
+const WK = "";
 function row(prefix, d) {
   const href = prefix + d[1].replace(/\{.*?\}/g, "");
   return `<a class="api-row" href="${esc(href)}" target="_blank" rel="noreferrer"><span class="m">${d[0]}</span><code>${esc(d[1])}</code><span class="d">${esc(d[2])}</span></a>`;

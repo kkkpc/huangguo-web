@@ -1,0 +1,19 @@
+services:
+  huangguo-web:
+    image: node:22-alpine
+    container_name: huangguo-web
+    restart: unless-stopped
+    working_dir: /app
+    command: ["node", "server.mjs"]
+    environment:
+      PORT: "18080"
+    env_file:
+      - .env
+    ports:
+      - "18080:18080"
+    volumes:
+      - ./:/app:ro
+    mem_limit: 256m
+    read_only: true
+    tmpfs:
+      - /tmp

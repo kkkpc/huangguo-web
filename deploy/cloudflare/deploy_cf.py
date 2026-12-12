@@ -1,0 +1,164 @@
+#!/usr/bin/env python3
+"""Deploy huangguo-web (static frontend + worker API) as one Cloudflare Worker.
+
+Builds a single module: original worker/index.js (addEventListener stripped)
++ embedded static assets served same-origin + export default fetch.
+Uploads via Cloudflare API using the custom.cloudflare surrogate credential.
+"""
+import json
+import sys
+import urllib.error
+import urllib.request
+import uuid
+from pathlib import Path
+
+sys.path.insert(0, "/opt/muse/skills/custom-connector-setup/bin")
+from dynamic_credentials import add_surrogate_to_request, read_json_response
+
+REPO = Path.home() / "workspace/huangguo-web"
+OUT = Path.home() / "workspace/huangguo-web-deploy/bundle.js"
+ACCOUNT = "a3e2ed723f95e136f42500339c935406"
+SCRIPT = "huangguo-web"
+BASE = "https://api.cloudflare.com/client/v4"
+AUTHOR_ORIGIN = "https://huangguo-parser.13681235735.workers.dev"
+
+ASSET_FILES = {
+    "/index.html": ("index.html", "text/html;charset=utf-8"),
+    "/play.html": ("play.html", "text/html;charset=utf-8"),
+    "/ranks.html": ("ranks.html", "text/html;charset=utf-8"),
+    "/topics.html": ("topics.html", "text/html;charset=utf-8"),
+    "/chigua.html": ("chigua.html", "text/html;charset=utf-8"),
+    "/api.html": ("api.html", "text/html;charset=utf-8"),
+    "/style.css": ("style.css", "text/css;charset=utf-8"),
+    "/play.css": ("play.css", "text/css;charset=utf-8"),
+    "/app.js": ("app.js", "application/javascript;charset=utf-8"),
+}
+
+
+def build_bundle() -> str:
+    worker = (REPO / "worker/index.js").read_text(encoding="utf-8")
+    worker = worker.replace(
+        "addEventListener('fetch', (event) => event.respondWith(handle(event.request)));",
+        "",
+    )
+    assets = {}
+    for route, (fname, ctype) in ASSET_FILES.items():
+        text = (REPO / fname).read_text(encoding="utf-8")
+        # Point the frontend at this same-origin worker instead of the author's.
+        text = text.replace(f"const WORKER = '{AUTHOR_ORIGIN}';", "const WORKER = '';")
+        text = text.replace(f'const WK = "{AUTHOR_ORIGIN}";', 'const WK = "";')
+        text = text.replace(f'src="{AUTHOR_ORIGIN}/hls.js"', 'src="/hls.js"')
+        if fname == "play.html":
+            # Playback speed button (upstream has none): cycle rates, persist choice.
+            text = text.replace(
+                '<button id="btn-mute" title="静音">🔊</button>',
+                '<button id="btn-rate" title="倍速" style="width:46px;border-radius:17px;font-size:12px">1x</button>\n'
+                '        <button id="btn-mute" title="静音">🔊</button>',
+            )
+            text = text.replace(
+                "  btnMute.onclick=()=>{ video.muted=!video.muted; btnMute.textContent=video.muted?'🔇':'🔊'; };",
+                "  btnMute.onclick=()=>{ video.muted=!video.muted; btnMute.textContent=video.muted?'🔇':'🔊'; };\n"
+                "  const btnRate=$('#btn-rate'); const RATES=[0.75,1,1.25,1.5,2,3];\n"
+                "  let rate=Number(localStorage.getItem('hg-rate'))||1; if(!RATES.includes(rate))rate=1;\n"
+                "  const applyRate=()=>{ video.playbackRate=rate; if(btnRate)btnRate.textContent=rate+'x'; };\n"
+                "  if(btnRate)btnRate.onclick=()=>{ rate=RATES[(RATES.indexOf(rate)+1)%RATES.length]; localStorage.setItem('hg-rate',String(rate)); applyRate(); };\n"
+                "  video.addEventListener('loadedmetadata',applyRate); applyRate();",
+            )
+            assert 'id="btn-rate"' in text and "playbackRate" in text
+        assert AUTHOR_ORIGIN not in text, f"author origin still in {fname}"
+        assets[route] = [ctype, text]
+    assets["/"] = assets["/index.html"]
+    tail = (
+        "\nconst __ASSETS = " + json.dumps(assets, ensure_ascii=False) + ";\n"
+        "export default {\n"
+        "  async fetch(request) {\n"
+        "    const url = new URL(request.url);\n"
+        "    const asset = __ASSETS[url.pathname];\n"
+        "    if (asset && request.method === 'GET') {\n"
+        "      return new Response(asset[1], { headers: {\n"
+        "        'content-type': asset[0],\n"
+        "        'cache-control': 'public, max-age=300',\n"
+        "      } });\n"
+        "    }\n"
+        "    return handle(request);\n"
+        "  }\n"
+        "};\n"
+    )
+    bundle = worker + tail
+    OUT.write_text(bundle, encoding="utf-8")
+    return bundle
+
+
+def call(method, path, data=None, content_type=None):
+    req = urllib.request.Request(BASE + path, data=data, method=method)
+    if content_type:
+        req.add_header("Content-Type", content_type)
+    add_surrogate_to_request(req, "custom.cloudflare", allowed_hosts=["api.cloudflare.com"])
+    try:
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            return resp.status, read_json_response(resp)
+    except urllib.error.HTTPError as e:
+        try:
+            return e.code, read_json_response(e)
+        except Exception:
+            return e.code, {"success": False, "errors": [{"message": str(e)}]}
+
+
+def upload(bundle: str):
+    boundary = "----muse" + uuid.uuid4().hex
+    metadata = json.dumps({
+        "main_module": "index.js",
+        "compatibility_date": "2026-10-01",
+    })
+    parts = []
+    parts.append(
+        f"--{boundary}\r\n"
+        'Content-Disposition: form-data; name="metadata"\r\n'
+        "Content-Type: application/json\r\n\r\n" + metadata + "\r\n"
+    )
+    parts.append(
+        f"--{boundary}\r\n"
+        'Content-Disposition: form-data; name="index.js"; filename="index.js"\r\n'
+        "Content-Type: application/javascript+module\r\n\r\n" + bundle + "\r\n"
+    )
+    body = ("".join(parts) + f"--{boundary}--\r\n").encode("utf-8")
+    return call(
+        "PUT",
+        f"/accounts/{ACCOUNT}/workers/scripts/{SCRIPT}",
+        data=body,
+        content_type=f"multipart/form-data; boundary={boundary}",
+    )
+
+
+def main():
+    bundle = build_bundle()
+    print(f"bundle bytes: {len(bundle.encode('utf-8'))} -> {OUT}")
+    status, out = upload(bundle)
+    print("upload", status, "success", out.get("success"), "errors", out.get("errors"))
+    res = out.get("result") or {}
+    print("script id", res.get("id"), "etag", res.get("etag"))
+    if not out.get("success"):
+        return 1
+    # Enable workers.dev route for this script.
+    for method in ("PUT", "POST"):
+        status, out = call(
+            method,
+            f"/accounts/{ACCOUNT}/workers/scripts/{SCRIPT}/subdomain",
+            data=json.dumps({"enabled": True}).encode(),
+            content_type="application/json",
+        )
+        print("subdomain enable", method, status, "success", out.get("success"),
+              "result", out.get("result"), "errors", out.get("errors"))
+        if out.get("success"):
+            break
+    # Read back account subdomain (may 403 with this token) and script list.
+    status, out = call("GET", f"/accounts/{ACCOUNT}/workers/subdomain")
+    print("account subdomain", status, out.get("success"), out.get("result"), out.get("errors"))
+    status, out = call("GET", f"/accounts/{ACCOUNT}/workers/scripts")
+    scripts = out.get("result") or []
+    print("scripts", status, [s.get("id") for s in scripts])
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

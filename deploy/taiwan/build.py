@@ -1,0 +1,59 @@
+#!/usr/bin/env python3
+"""Generate taiwan/ deploy bundle from ~/workspace/huangguo-web (c00e83d).
+- worker.mjs: original worker/index.js minus addEventListener line, export handle
+- public/: static files with author Worker origin replaced by same-origin
+"""
+import pathlib, shutil
+
+SRC = pathlib.Path.home() / "workspace/huangguo-web"
+DST = pathlib.Path(__file__).resolve().parent
+AUTHOR = "https://huangguo-parser.13681235735.workers.dev"
+
+worker = (SRC / "worker/index.js").read_text(encoding="utf-8")
+lines = [l for l in worker.splitlines() if "addEventListener('fetch'" not in l]
+assert len(lines) < len(worker.splitlines()), "addEventListener line not found"
+(DST / "worker.mjs").write_text("\n".join(lines) + "\n\nexport { handle };\n", encoding="utf-8")
+
+pub = DST / "public"
+pub.mkdir(exist_ok=True)
+for name in ["index.html", "play.html", "ranks.html", "topics.html", "chigua.html",
+             "api.html", "style.css", "play.css", "app.js"]:
+    text = (SRC / name).read_text(encoding="utf-8")
+    text = text.replace(f"const WORKER = '{AUTHOR}';", "const WORKER = '';")
+    text = text.replace(f'const WK = "{AUTHOR}";', 'const WK = "";')
+    text = text.replace(f'src="{AUTHOR}/hls.js"', 'src="/hls.js"')
+    if name == "play.html":
+        # Taiwan exit gets near-full segments (230s/38) unlike CF preview,
+        # and the user's browser may not reach the source CDN directly:
+        # play via Taiwan /raw proxy first, direct URL as fallback.
+        text = text.replace(
+            "playStream(d.url, d.proxy || null, false);",
+            "playStream(d.proxy || d.url, d.url, false);",
+        )
+        # Native HLS (iOS Safari) had no error fallback at all.
+        text = text.replace(
+            "      video.src=direct;setPlayerStatus('原生 HLS 播放');",
+            "      video.onerror=function(){if(!triedFallback&&fallback&&fallback!==direct){setPlayerStatus('播放失败，切换线路重试…');playStream(fallback,null,true);}};\n"
+            "      video.src=direct;setPlayerStatus('原生 HLS 播放');",
+        )
+        assert "playStream(d.proxy || d.url, d.url, false);" in text
+    if name == "play.html":
+        # Playback speed button (upstream has none): cycle rates, persist choice.
+        text = text.replace(
+            '<button id="btn-mute" title="静音">🔊</button>',
+            '<button id="btn-rate" title="倍速" style="width:46px;border-radius:17px;font-size:12px">1x</button>\n'
+            '        <button id="btn-mute" title="静音">🔊</button>',
+        )
+        text = text.replace(
+            "  btnMute.onclick=()=>{ video.muted=!video.muted; btnMute.textContent=video.muted?'🔇':'🔊'; };",
+            "  btnMute.onclick=()=>{ video.muted=!video.muted; btnMute.textContent=video.muted?'🔇':'🔊'; };\n"
+            "  const btnRate=$('#btn-rate'); const RATES=[0.75,1,1.25,1.5,2,3];\n"
+            "  let rate=Number(localStorage.getItem('hg-rate'))||1; if(!RATES.includes(rate))rate=1;\n"
+            "  const applyRate=()=>{ video.playbackRate=rate; if(btnRate)btnRate.textContent=rate+'x'; };\n"
+            "  if(btnRate)btnRate.onclick=()=>{ rate=RATES[(RATES.indexOf(rate)+1)%RATES.length]; localStorage.setItem('hg-rate',String(rate)); applyRate(); };\n"
+            "  video.addEventListener('loadedmetadata',applyRate); applyRate();",
+        )
+        assert 'id="btn-rate"' in text and "playbackRate" in text
+    assert AUTHOR not in text, f"author origin still in {name}"
+    (pub / name).write_text(text, encoding="utf-8")
+print("built worker.mjs + public/ (author origin removed)")

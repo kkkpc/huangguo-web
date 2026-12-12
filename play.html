@@ -44,6 +44,7 @@
       <div class="player-actions">
         <button id="btn-prev" disabled>上一集</button>
         <button id="btn-next" disabled>下一集</button>
+        <button id="btn-auto" title="自动连播下一集">连播开</button>
         <a id="btn-source" class="ghost" href="#" target="_blank" rel="noreferrer">原始地址 ↗</a>
       </div>
     </div>
@@ -221,6 +222,7 @@ function markActive(ep){
 async function loadEpisode(ep,push){
   DATA.ep=String(ep);
   markActive(DATA.ep);
+  if(DATA.list){document.title=DATA.list.vod_name+' · 第'+DATA.ep+'集 · 黄果解析';$('#player-title').textContent=DATA.list.vod_name+' · 第'+DATA.ep+'集';}
   if(push){const u=new URL(location.href);u.searchParams.set('id',DATA.id);u.searchParams.set('ep',DATA.ep);history.replaceState(null,'',u)}
   setPlayerStatus('正在解析第'+DATA.ep+'集…');
   setWarn('');
@@ -278,6 +280,11 @@ async function init(){
     $('#episodes').querySelectorAll('button').forEach(b=>b.onclick=()=>loadEpisode(b.dataset.ep,true));
     $('#btn-prev').onclick=()=>step(-1);
     $('#btn-next').onclick=()=>step(1);
+    const btnAuto=$('#btn-auto'); let autoNext=localStorage.getItem('hg-auto')!=='0';
+    const paintAuto=()=>{ if(btnAuto)btnAuto.textContent=autoNext?'连播开':'连播关'; };
+    if(btnAuto)btnAuto.onclick=()=>{ autoNext=!autoNext; localStorage.setItem('hg-auto',autoNext?'1':'0'); paintAuto(); };
+    paintAuto();
+    $('#video').addEventListener('ended',()=>{ if(autoNext)step(1); });
     document.addEventListener('keydown',e=>{
       if(e.target.tagName==='INPUT')return;
       if(e.key==='ArrowLeft')step(-1);

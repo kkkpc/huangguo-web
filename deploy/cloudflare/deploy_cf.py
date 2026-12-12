@@ -65,6 +65,27 @@ def build_bundle() -> str:
                 "  video.addEventListener('loadedmetadata',applyRate); applyRate();",
             )
             assert 'id="btn-rate"' in text and "playbackRate" in text
+            # Auto-play next episode on ended (toggleable, default on).
+            text = text.replace(
+                '<button id="btn-next" disabled>下一集</button>',
+                '<button id="btn-next" disabled>下一集</button>\n        <button id="btn-auto" title="自动连播下一集">连播开</button>',
+            )
+            text = text.replace(
+                "    $('#btn-prev').onclick=()=>step(-1);\n    $('#btn-next').onclick=()=>step(1);",
+                "    $('#btn-prev').onclick=()=>step(-1);\n    $('#btn-next').onclick=()=>step(1);\n"
+                "    const btnAuto=$('#btn-auto'); let autoNext=localStorage.getItem('hg-auto')!=='0';\n"
+                "    const paintAuto=()=>{ if(btnAuto)btnAuto.textContent=autoNext?'连播开':'连播关'; };\n"
+                "    if(btnAuto)btnAuto.onclick=()=>{ autoNext=!autoNext; localStorage.setItem('hg-auto',autoNext?'1':'0'); paintAuto(); };\n"
+                "    paintAuto();\n"
+                "    $('#video').addEventListener('ended',()=>{ if(autoNext)step(1); });",
+            )
+            # Keep titles in sync when episode changes without reload.
+            text = text.replace(
+                "  DATA.ep=String(ep);\n  markActive(DATA.ep);",
+                "  DATA.ep=String(ep);\n  markActive(DATA.ep);\n"
+                "  if(DATA.list){document.title=DATA.list.vod_name+' · 第'+DATA.ep+'集 · 黄果解析';$('#player-title').textContent=DATA.list.vod_name+' · 第'+DATA.ep+'集';}",
+            )
+            assert 'btn-auto' in text and "'ended'" in text
         assert AUTHOR_ORIGIN not in text, f"author origin still in {fname}"
         assets[route] = [ctype, text]
     assets["/"] = assets["/index.html"]

@@ -4,7 +4,7 @@
 
 ## 前端修改（仓库根目录）
 - `app.js` / `api.html` / `play.html`：写死的作者 Worker 地址改为同源（`WORKER=''`、`WK=""`、`/hls.js`），不再消耗作者额度。
-- `play.html`：新增倍速按钮（0.75/1/1.25/1.5/2/3x 循环，localStorage 记住）。
+- `play.html`：新增倍速按钮（0.75/1/1.25/1.5/2/3x 循环，localStorage 记住）；自动连播下一集（播完自动跳下一集，`连播开/关`按钮切换，默认开，localStorage 记住）。
 
 ## Cloudflare 版
 - 单 Worker `huangguo-web` 同源托管前端 + `worker/index.js` 的 `/api/*`、`/media`、`/raw`、`/hls.js`。

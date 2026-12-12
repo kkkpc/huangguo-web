@@ -184,6 +184,7 @@ function playStream(direct, fallback, triedFallback){
   $('#player-loading').style.display='none';
   if(!window.Hls||!window.Hls.isSupported()){
     if(video.canPlayType('application/vnd.apple.mpegurl')){
+      video.onerror=function(){if(!triedFallback&&fallback&&fallback!==direct){setPlayerStatus('播放失败，切换线路重试…');playStream(fallback,null,true);}};
       video.src=direct;setPlayerStatus('原生 HLS 播放');
     }else{
       setPlayerStatus('当前浏览器不支持 HLS 播放','bad');
@@ -220,12 +221,13 @@ function markActive(ep){
 }
 
 async function loadEpisode(ep,push){
+  if(DATA.episodes.length&&!DATA.episodes.some(e=>String(e.ep)===String(ep))){const last=DATA.episodes[DATA.episodes.length-1];DATA.notice='第'+ep+'集还没更新，已更新至'+DATA.episodes.length+'集，先播最后一集';ep=last.ep;const u=new URL(location.href);u.searchParams.set('ep',String(ep));history.replaceState(null,'',u);}
   DATA.ep=String(ep);
   markActive(DATA.ep);
   if(DATA.list){document.title=DATA.list.vod_name+' · 第'+DATA.ep+'集 · 黄果解析';$('#player-title').textContent=DATA.list.vod_name+' · 第'+DATA.ep+'集';}
   if(push){const u=new URL(location.href);u.searchParams.set('id',DATA.id);u.searchParams.set('ep',DATA.ep);history.replaceState(null,'',u)}
   setPlayerStatus('正在解析第'+DATA.ep+'集…');
-  setWarn('');
+  setWarn(DATA.notice||'');DATA.notice='';
   $('#player-loading').style.display='';
   try{
     // 播放地址只能经 Worker 取：源站加密端点拦截了 github.io 的 Origin

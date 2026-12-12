@@ -86,6 +86,13 @@ def build_bundle() -> str:
                 "  if(DATA.list){document.title=DATA.list.vod_name+' · 第'+DATA.ep+'集 · 黄果解析';$('#player-title').textContent=DATA.list.vod_name+' · 第'+DATA.ep+'集';}",
             )
             assert 'btn-auto' in text and "'ended'" in text
+            # Guard: ep beyond released count -> explain + fall back to last episode.
+            text = text.replace(
+                "async function loadEpisode(ep,push){\n  DATA.ep=String(ep);",
+                "async function loadEpisode(ep,push){\n  if(DATA.episodes.length&&!DATA.episodes.some(e=>String(e.ep)===String(ep))){const last=DATA.episodes[DATA.episodes.length-1];DATA.notice='第'+ep+'集还没更新，已更新至'+DATA.episodes.length+'集，先播最后一集';ep=last.ep;const u=new URL(location.href);u.searchParams.set('ep',String(ep));history.replaceState(null,'',u);}\n  DATA.ep=String(ep);",
+            )
+            text = text.replace("  setWarn('');", "  setWarn(DATA.notice||'');DATA.notice='';")
+            assert '还没更新' in text and 'DATA.notice' in text
         assert AUTHOR_ORIGIN not in text, f"author origin still in {fname}"
         assets[route] = [ctype, text]
     assets["/"] = assets["/index.html"]

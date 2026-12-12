@@ -200,6 +200,7 @@ function playStream(direct, fallback, triedFallback){
     const v=$('#video'); if(v){ try{v.play().catch(()=>{});}catch(e){} }
     if(window.__hgPaint) window.__hgPaint();
   });
+  if(!triedFallback&&fallback&&fallback!==direct){const wd=setTimeout(()=>{if(video.readyState<2){setPlayerStatus('直连无响应，改用代理重试…');destroyPlayer();playStream(fallback,null,true);}},10000);video.addEventListener('canplay',()=>clearTimeout(wd),{once:true});}
   hlsPlayer.on(window.Hls.Events.ERROR,function(_e,data){
     if(!data||!data.fatal)return;
     // 直连失败（CORS/签名/网络）→ 自动回退到 Worker 代理，只回退一次

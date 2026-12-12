@@ -113,6 +113,12 @@ def build_bundle() -> str:
                 "  document.querySelectorAll('.episodes button').forEach(b=>b.classList.toggle('active',b.dataset.ep===String(ep)));\n  const epSel=$('#ep-select');if(epSel)epSel.value=String(ep);",
             )
             assert 'ep-select' in text
+            # Stall watchdog: direct line hangs (no fatal error) -> switch to proxy after 10s.
+            text = text.replace(
+                "  hlsPlayer.on(window.Hls.Events.ERROR,function(_e,data){",
+                "  if(!triedFallback&&fallback&&fallback!==direct){const wd=setTimeout(()=>{if(video.readyState<2){setPlayerStatus('直连无响应，改用代理重试…');destroyPlayer();playStream(fallback,null,true);}},10000);video.addEventListener('canplay',()=>clearTimeout(wd),{once:true});}\n  hlsPlayer.on(window.Hls.Events.ERROR,function(_e,data){",
+            )
+            assert '直连无响应' in text
         assert AUTHOR_ORIGIN not in text, f"author origin still in {fname}"
         assets[route] = [ctype, text]
     assets["/"] = assets["/index.html"]
